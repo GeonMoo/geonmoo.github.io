@@ -1277,7 +1277,7 @@ pre code {
   vertical-align: middle;
 }
 .links-of-author a::before {
-  background: #cb67dd;
+  background: #f982ff;
   display: inline-block;
   margin-right: 3px;
   transform: translateY(-2px);
@@ -2960,6 +2960,73 @@ header.header {
 .mline-form textarea {
   resize: vertical;
   min-height: 120px;
+}
+.mline-toolbar {
+  display: flex;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.mline-toolbar button,
+.mline-emoji-panel button {
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  padding: 5px 9px;
+  background: var(--content-bg-color);
+  color: var(--text-color);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.4;
+}
+.mline-toolbar button:hover,
+.mline-emoji-panel button:hover {
+  border-color: #999;
+}
+.mline-emoji-panel {
+  display: flex;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 8px;
+  border: 1px solid #eee;
+  border-radius: 4px;
+  background: rgba(0,0,0,0.02);
+}
+.mline-emoji-panel[hidden],
+.mline-preview[hidden] {
+  display: none;
+}
+.mline-preview {
+  margin-top: 8px;
+  padding: 10px 12px;
+  min-height: 48px;
+  border: 1px dashed #ddd;
+  border-radius: 4px;
+  background: rgba(0,0,0,0.02);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.mline-preview p,
+.mline-comment-content p {
+  margin: 0 0 0.7em;
+}
+.mline-preview p:last-child,
+.mline-comment-content p:last-child {
+  margin-bottom: 0;
+}
+.mline-preview code,
+.mline-comment-content code {
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+  background: rgba(0,0,0,0.07);
+  font-family: consolas, Monaco, 'Andale Mono', monospace;
+}
+.mline-preview-empty {
+  color: #999;
 }
 .mline-actions {
   display: flex;

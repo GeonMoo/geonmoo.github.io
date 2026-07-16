@@ -1,6 +1,6 @@
 /* global NexT, CONFIG */
 
-(function() {
+(function(global) {
   'use strict';
 
   const state = {
@@ -37,6 +37,70 @@
       return value;
     }
   };
+
+  const isSafeUrl = value => {
+    const text = String(value || '').trim();
+    if (!text) return false;
+    if (/^(https?:|mailto:|\/|#)/i.test(text)) return true;
+    return !/^[a-z][a-z0-9+.-]*:/i.test(text);
+  };
+
+  const renderInlineMarkdown = value => {
+    const tokens = [];
+    const stash = html => {
+      const token = `\u0000MLINE${tokens.length}\u0000`;
+      tokens.push(html);
+      return token;
+    };
+
+    let text = String(value || '')
+      .replace(/`([^`\n]+)`/g, (match, code) => stash(`<code>${escapeHtml(code)}</code>`))
+      .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (match, label, href) => {
+        if (!isSafeUrl(href)) return escapeHtml(label);
+        const safeHref = normalizeUrl(href);
+        return stash(`<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener nofollow">${escapeHtml(label)}</a>`);
+      });
+
+    text = escapeHtml(text)
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^\*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+
+    tokens.forEach((html, index) => {
+      text = text.replace(new RegExp(`\\u0000MLINE${index}\\u0000`, 'g'), html);
+    });
+    return text;
+  };
+
+  const renderMarkdown = value => {
+    const text = String(value || '').replace(/\r\n?/g, '\n').trim();
+    if (!text) return '';
+
+    return text
+      .split(/\n{2,}/)
+      .map(block => `<p>${block.split('\n').map(renderInlineMarkdown).join('<br>')}</p>`)
+      .join('');
+  };
+
+  const markdownFormats = {
+    bold: {
+      sample: '粗体',
+      wrap: value => `**${value}**`
+    },
+    italic: {
+      sample: '斜体',
+      wrap: value => `*${value}*`
+    },
+    code: {
+      sample: 'code',
+      wrap: value => `\`${value}\``
+    },
+    link: {
+      sample: '链接',
+      wrap: value => `[${value}](https://example.com)`
+    }
+  };
+
+  const emojis = ['😀', '😂', '😊', '😍', '👍', '👏', '🎉', '❤️', '😮', '😢', '😡', '🙏'];
 
   const storageKey = 'mline.commenter';
 
@@ -104,7 +168,7 @@
             <span class="mline-comment-author">${author}</span>
             <time datetime="${escapeHtml(comment.created_at)}">${escapeHtml(formatTime(comment.created_at))}</time>
           </div>
-          <div class="mline-comment-content">${escapeHtml(comment.comment).replace(/\n/g, '<br>')}</div>
+          <div class="mline-comment-content">${renderMarkdown(comment.comment)}</div>
         </div>
       </article>
     `;
@@ -122,7 +186,19 @@
             <input name="mail" type="email" maxlength="128" placeholder="${escapeHtml(CONFIG.mline.placeholder_mail || '邮箱')}" value="${escapeHtml(profile.mail)}">
             <input name="link" maxlength="255" placeholder="${escapeHtml(CONFIG.mline.placeholder_link || '网站')}" value="${escapeHtml(profile.link)}">
           </div>
+          <div class="mline-toolbar" aria-label="评论编辑工具栏">
+            <button type="button" data-mline-format="bold" title="粗体">B</button>
+            <button type="button" data-mline-format="italic" title="斜体"><em>I</em></button>
+            <button type="button" data-mline-format="link" title="链接">🔗</button>
+            <button type="button" data-mline-format="code" title="行内代码">&lt;/&gt;</button>
+            <button type="button" class="mline-emoji-toggle" aria-expanded="false">表情</button>
+            <button type="button" class="mline-preview-toggle" aria-expanded="false">预览</button>
+          </div>
+          <div class="mline-emoji-panel" hidden>
+            ${emojis.map(emoji => `<button type="button" data-mline-emoji="${escapeHtml(emoji)}">${escapeHtml(emoji)}</button>`).join('')}
+          </div>
           <textarea name="comment" required maxlength="${Number(CONFIG.mline.max_comment_length || 2000)}" rows="5" placeholder="${escapeHtml(CONFIG.mline.placeholder_comment || '写下你的评论')}"></textarea>
+          <div class="mline-preview" hidden></div>
           <div class="mline-actions">
             <span class="mline-status" aria-live="polite"></span>
             <button type="submit">${escapeHtml(CONFIG.mline.submit_text || '提交评论')}</button>
@@ -137,6 +213,60 @@
   const bind = container => {
     const form = container.querySelector('.mline-form');
     const status = container.querySelector('.mline-status');
+    const textarea = form.elements.comment;
+    const submitButton = form.querySelector('button[type="submit"]');
+    const emojiPanel = form.querySelector('.mline-emoji-panel');
+    const emojiToggle = form.querySelector('.mline-emoji-toggle');
+    const preview = form.querySelector('.mline-preview');
+    const previewToggle = form.querySelector('.mline-preview-toggle');
+
+    const updatePreview = () => {
+      preview.innerHTML = renderMarkdown(textarea.value) || '<p class="mline-preview-empty">暂无预览</p>';
+    };
+
+    const insertAtCursor = value => {
+      const start = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
+      const end = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : textarea.value.length;
+      textarea.setRangeText(value, start, end, 'end');
+      textarea.focus();
+      updatePreview();
+    };
+
+    form.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+
+      const emoji = button.getAttribute('data-mline-emoji');
+      if (emoji) {
+        insertAtCursor(emoji);
+        return;
+      }
+
+      const format = button.getAttribute('data-mline-format');
+      if (format && markdownFormats[format]) {
+        const selection = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd);
+        insertAtCursor(markdownFormats[format].wrap(selection || markdownFormats[format].sample));
+        return;
+      }
+
+      if (button === emojiToggle) {
+        const expanded = emojiPanel.hidden;
+        emojiPanel.hidden = !expanded;
+        emojiToggle.setAttribute('aria-expanded', String(expanded));
+        return;
+      }
+
+      if (button === previewToggle) {
+        const expanded = preview.hidden;
+        preview.hidden = !expanded;
+        previewToggle.setAttribute('aria-expanded', String(expanded));
+        if (expanded) updatePreview();
+      }
+    });
+
+    textarea.addEventListener('input', () => {
+      if (!preview.hidden) updatePreview();
+    });
 
     form.addEventListener('submit', async event => {
       event.preventDefault();
@@ -155,7 +285,7 @@
 
       state.submitting = true;
       status.textContent = CONFIG.mline.submitting_text || '提交中...';
-      form.querySelector('button').disabled = true;
+      submitButton.disabled = true;
 
       try {
         const data = await request('/comments', {
@@ -171,7 +301,7 @@
         status.textContent = err.message;
       } finally {
         state.submitting = false;
-        const button = form.querySelector('button');
+        const button = form.querySelector('button[type="submit"]');
         if (button) button.disabled = false;
       }
     });
@@ -204,5 +334,11 @@
     }
   };
 
+  global.MLine = {
+    renderMarkdown,
+    escapeHtml,
+    normalizeUrl
+  };
+
   document.addEventListener('page:loaded', boot);
-})();
+})(typeof window !== 'undefined' ? window : globalThis);
