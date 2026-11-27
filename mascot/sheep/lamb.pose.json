@@ -1,0 +1,15 @@
+{
+  "type": "Live2D Pose",
+  "parts_visible": [
+    {
+      "group": [
+        {
+          "id": "PARTS_LAMB_STAND"
+        },
+        {
+          "id": "PARTS_LAMB_WALK"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Gitalk 登录</title>
+<p>无法完成登录时，请返回文章重试。<a href="/">返回首页</a></p>
+<script>
+  const params = new URLSearchParams(location.search);
+  const state = params.get('state');
+  const path = sessionStorage.getItem('gitalk-oauth-return');
+  if (path && state && state === sessionStorage.getItem('gitalk-oauth-state')) {
+    const article = new URL(path, location.origin);
+    if (article.origin === location.origin) {
+      sessionStorage.removeItem('gitalk-oauth-return');
+      const code = params.get('code');
+      if (code) {
+        article.searchParams.set('code', code);
+        article.searchParams.set('state', state);
+      }
+      location.replace(article);
+    }
+  }
+</script>

@@ -1,0 +1,31 @@
+{
+  "version": "Sample 1.0.0",
+  "name": "sheep",
+  "model": "moc/lamb.moc",
+  "textures": [
+    "moc/texture_00.png"
+  ],
+  "pose": "lamb.pose.json",
+  "hit_areas": [
+    {
+      "name": "body",
+      "id": "LAMB_BODY"
+    }
+  ],
+  "motions": {
+    "idle": [
+      {
+        "file": "mtn/idle.mtn",
+        "fade_in": 0,
+        "fade_out": 0
+      }
+    ],
+    "tap_body": [
+      {
+        "file": "mtn/walk.mtn",
+        "fade_in": 0,
+        "fade_out": 0
+      }
+    ]
+  }
+}

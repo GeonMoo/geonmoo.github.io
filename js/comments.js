@@ -1,21 +1,16 @@
 /* global CONFIG */
 
 window.addEventListener('tabs:register', () => {
-  let { activeClass } = CONFIG.comments;
-  if (CONFIG.comments.storage) {
-    activeClass = localStorage.getItem('comments_active') || activeClass;
-  }
-  if (activeClass) {
-    const activeTab = document.querySelector(`a[href="#comment-${activeClass}"]`);
-    if (activeTab) {
-      activeTab.click();
-    }
-  }
+  const { activeClass, storage } = CONFIG.comments;
+  const tabs = [...document.querySelectorAll('.tabs-comment .nav-tabs a')];
+  const findTab = name => tabs.find(tab => tab.hash === `#comment-${name}`);
+  const savedTab = storage && findTab(localStorage.getItem('comments_active'));
+  (savedTab || findTab(activeClass))?.click();
 });
+
 if (CONFIG.comments.storage) {
   window.addEventListener('tabs:click', event => {
     if (!event.target.matches('.tabs-comment .tab-content .tab-pane')) return;
-    const commentClass = event.target.classList[1];
-    localStorage.setItem('comments_active', commentClass);
+    localStorage.setItem('comments_active', event.target.classList[1]);
   });
 }
