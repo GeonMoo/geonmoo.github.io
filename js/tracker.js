@@ -108,6 +108,7 @@
   setInterval(() => snapshot(false), 30000);
 
   document.addEventListener('click', event => {
+    if (!event.isTrusted) return;
     const link = event.target.closest('a[href]');
     if (!link || !/^https?:$/.test(link.protocol)) return;
     const internal = link.hostname === location.hostname || sites.includes(link.hostname);
