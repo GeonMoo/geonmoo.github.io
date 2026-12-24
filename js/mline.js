@@ -342,6 +342,7 @@
       status.textContent = CONFIG.mline.submitting_text || '提交中…';
       try {
         const data = await request('/comments', { method: 'POST', body: payload });
+        document.dispatchEvent(new Event('mline:accepted'));
         saveProfile(payload);
         clearTimeout(previewTimer);
         textarea.value = '';

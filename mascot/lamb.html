@@ -12,12 +12,12 @@
       width: 100%;
       height: 100%;
       border: 0;
-      background: none 50% 0 / 300% 300% no-repeat;
-      --lamb-image: url('lamb.webp');
+      background: none center / contain no-repeat;
+      --lamb-image: url('rest.webp?v=3');
       cursor: pointer;
     }
     button:focus-visible { outline: 2px solid #eee; outline-offset: -3px; }
-    button[data-tilted] { background-position: 100% 0; }
+    button[data-tilted] { transform: rotate(-5deg); }
     body[data-model='still'] button { background-image: var(--lamb-image); }
     .live2d-widget-container, #live2dcanvas {
       width: 100% !important;
@@ -29,7 +29,7 @@
     }
   </style>
   <script src="../live2dw/lib/L2Dwidget.min.js" defer></script>
-  <script src="lamb.js" defer></script>
+  <script src="lamb.js?v=3" defer></script>
 </head>
 <body>
   <button type="button" aria-label="和小羊互动"></button>

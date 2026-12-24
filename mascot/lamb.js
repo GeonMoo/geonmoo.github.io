@@ -24,10 +24,27 @@
     });
     // The widget holds one model per window, so the sidebar runs it in this frame.
     L2Dwidget.init({
-      model: { jsonPath: 'sheep/lamb.model.json' },
+      model: { jsonPath: 'sheep/v3/lamb.model.json' },
       display: { position: 'left', width: innerWidth, height: innerHeight, vOffset: 0 },
       mobile: { show: true, scale: 1 }
     });
+    // The iframe only receives pointer movement inside the avatar itself.
+    const frame = window.frameElement;
+    if (frame) {
+      const follow = event => {
+        if (reducedMotion.matches || parent.getComputedStyle(frame).visibility !== 'visible') return;
+        const rect = frame.getBoundingClientRect();
+        const x = event.clientX - rect.left - rect.width / 2;
+        const y = event.clientY - rect.top - rect.height / 2;
+        const scale = Math.min(1, innerWidth / (2 * Math.hypot(x, y)));
+        window.dispatchEvent(new MouseEvent('mousemove', {
+          clientX: x * scale + innerWidth / 2,
+          clientY: y * scale + innerHeight / 2
+        }));
+      };
+      parent.addEventListener('mousemove', follow);
+      window.addEventListener('pagehide', () => parent.removeEventListener('mousemove', follow));
+    }
     reducedMotion.removeEventListener('change', loadModel);
   }
 

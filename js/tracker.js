@@ -1,143 +1,156 @@
-(function() {
-  /**
-   * NexT Theme Custom Tracker
-   * Records: Session ID, IP (Server-side), Duration, Attention (Scroll), Visited URLs
-   */
+(() => {
+  'use strict';
 
-  // 配置：请替换为你的数据接收接口
-  // 如果没有后端，可以使用 console.log 调试，或者接入 Google Analytics / Microsoft Clarity
-  const CONFIG = {
-    endpoint: 'https://your-analytics-api.com/collect', // 接收数据的 API 地址
-    enableConsoleLog: true, // 开发模式下在控制台打印
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname) && location.port === '4400';
+  const pages = location.hostname === 'geonmoo.github.io';
+  const sites = ['mozheyang.top', 'www.mozheyang.top', 'geonmoo.github.io'];
+  if ((!local && !sites.includes(location.hostname)) ||
+      navigator.doNotTrack === '1' || navigator.globalPrivacyControl ||
+      !window._analytics || !window.crypto?.randomUUID || window.top !== window) return;
+
+  const uuid = () => crypto.randomUUID();
+  const key = 'blog-analytics-v1';
+  const now = Date.now();
+  function readSession() {
+    try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+  }
+  const previous = readSession();
+  const visitor = previous?.visitor || uuid();
+  const session = now - previous?.last < 1800000 ? previous.session : uuid();
+  const view = uuid();
+
+  function touch() {
+    try {
+      const current = readSession();
+      if (current?.session !== session && current?.last > now) return;
+      localStorage.setItem(key, JSON.stringify({ visitor, session, last: Date.now() }));
+    } catch {}
+  }
+
+  const article = document.querySelector('h1.post-title') && document.querySelector('.post-body');
+  const ref = /^https?:\/\//.test(document.referrer) ? new URL(document.referrer) : null;
+  const params = new URLSearchParams(location.search);
+  const text = (value, limit) => Array.from((value || '').replace(/[\x00-\x1f\x7f]/g, ' ')).slice(0, limit).join('');
+  const campaign = name => text(params.get('utm_' + name), 32);
+  const path = location.pathname.slice(0, 1024);
+  const page = {
+    visitor, session, view, path,
+    type: path === '/' ? 'home' : /^\/\d{4}\/\d\d\/\d\d\//.test(path) && article ? 'article' :
+      (path.match(/^\/(tags|categories|archives|page)\//)?.[1] || 'other'),
+    title: text(document.title, 128),
+    category: text(document.querySelector('.post-meta [itemprop="about"] [itemprop="name"]')?.textContent, 64),
+    ref_host: ref?.hostname || '',
+    ref_path: ref && (ref.hostname === location.hostname || sites.includes(ref.hostname))
+      ? ref.pathname.slice(0, 1024) : '',
+    source: campaign('source'), medium: campaign('medium'), campaign: campaign('campaign'),
+    language: navigator.language || '', width: innerWidth, height: innerHeight
   };
+  if (page.type !== 'article') page.category = '';
 
-  // --- 1. Session ID 管理 ---
-  function getSessionId() {
-    const STORAGE_KEY = 'analytics_session_id';
-    let sid = sessionStorage.getItem(STORAGE_KEY);
-    if (!sid) {
-      // 生成简单的 UUID
-      sid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-        var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
-        return v.toString(16);
-      });
-      sessionStorage.setItem(STORAGE_KEY, sid);
-    }
-    return sid;
+  function deliver(name, data) {
+    // Never forward the SDK's URL, query string, user traits or referrer.
+    fetch(pages ? 'https://mozheyang.top/analytics/collect.php' : '/analytics/collect.php', {
+      method: 'POST', keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...page, ...data, name, id: uuid() })
+    }).catch(() => {});
   }
 
-  // --- 2. 状态初始化 ---
-  const state = {
-    sessionId: getSessionId(),
-    enterTime: Date.now(),
-    url: window.location.href,
-    path: window.location.pathname,
-    referrer: document.referrer,
-    maxScrollY: 0,
-    maxScrollPercent: 0,
-    visitedUrls: []
-  };
-
-  // 记录已访问 URL
-  try {
-    const visited = JSON.parse(sessionStorage.getItem('visited_urls') || '[]');
-    if (!visited.includes(state.path)) {
-      visited.push(state.path);
-      sessionStorage.setItem('visited_urls', JSON.stringify(visited));
-    }
-    state.visitedUrls = visited;
-  } catch (e) {
-    console.error('Tracker storage error', e);
-  }
-
-  // --- 3. Scroll & Attention 监听 ---
-  let scrollTimer = null;
-  function handleScroll() {
-    if (scrollTimer) return;
-    scrollTimer = setTimeout(() => {
-      const scrollTop = window.scrollY || document.documentElement.scrollTop;
-      const winHeight = window.innerHeight;
-      const docHeight = document.documentElement.scrollHeight;
-      
-      // 更新最大滚动深度
-      if (scrollTop > state.maxScrollY) {
-        state.maxScrollY = Math.round(scrollTop);
+  const analytics = window._analytics.Analytics({
+    app: 'blog', storage: false,
+    plugins: [{
+      name: 'first-party',
+      page: () => deliver('page_view', {}),
+      track: ({ payload }) => {
+        // The SDK can also emit events from an_event / an_prop_* URL parameters.
+        if (payload.properties?.view === view) deliver(payload.event, payload.properties.fields);
       }
-      
-      const percent = docHeight > winHeight 
-        ? Math.round(((scrollTop + winHeight) / docHeight) * 100) 
-        : 100;
-        
-      if (percent > state.maxScrollPercent) {
-        state.maxScrollPercent = percent;
-      }
-      
-      scrollTimer = null;
-    }, 500); // 500ms 节流
-  }
-  
-  window.addEventListener('scroll', handleScroll);
-
-  // --- 4. 数据发送逻辑 ---
-  function sendData(triggerType) {
-    const now = Date.now();
-    const duration = now - state.enterTime;
-    
-    // 最终的滚动位置
-    const currentScrollY = window.scrollY || document.documentElement.scrollTop;
-
-    const payload = {
-      session_id: state.sessionId,
-      url: state.url,
-      path: state.path,
-      referrer: state.referrer,
-      timestamp: now,
-      duration_ms: duration,
-      scroll_stats: {
-        max_depth_px: state.maxScrollY,
-        max_depth_percent: state.maxScrollPercent,
-        exit_depth_px: currentScrollY
-      },
-      visited_history: state.visitedUrls,
-      trigger: triggerType,
-      user_agent: navigator.userAgent
-      // IP 地址通常由服务端从请求 Header (X-Forwarded-For) 中获取，前端不直接处理
-    };
-
-    if (CONFIG.enableConsoleLog) {
-      console.log(`[Tracker] Sending data (${triggerType}):`, payload);
-    }
-
-    // 优先使用 Beacon API (不阻塞页面关闭)
-    if (navigator.sendBeacon && CONFIG.endpoint.startsWith('http')) {
-      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-      navigator.sendBeacon(CONFIG.endpoint, blob);
-    } else if (CONFIG.endpoint.startsWith('http')) {
-      // 降级方案
-      fetch(CONFIG.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        keepalive: true
-      }).catch(e => console.warn('Tracker failed:', e));
-    }
-  }
-
-  // --- 5. 生命周期绑定 ---
-  
-  // 页面隐藏/关闭时发送
-  window.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-      sendData('visibility_hidden');
-    }
+    }]
   });
+  const track = (name, fields = {}) => analytics.track(name, { view, fields });
+  touch();
+  analytics.page();
 
-  // 兼容旧浏览器
-  window.addEventListener('pagehide', () => {
-    sendData('pagehide');
+  let visibleSince = document.hidden ? null : performance.now();
+  let visible = 0;
+  let depth = 0;
+  let maxScroll = 0;
+  let pending = false;
+  function measure() {
+    pending = false;
+    const rect = article?.getBoundingClientRect();
+    const fraction = rect?.height ? (innerHeight - rect.top) / rect.height :
+      (scrollY + innerHeight) / document.documentElement.scrollHeight;
+    depth = Math.max(depth, Math.min(100, Math.floor(fraction * 100)));
+    maxScroll = Math.max(maxScroll, Math.round(scrollY));
+  }
+  window.addEventListener('scroll', () => {
+    if (!pending) requestAnimationFrame(measure);
+    pending = true;
+  }, { passive: true });
+
+  function snapshot(end) {
+    if (visibleSince === null) return;
+    const time = performance.now();
+    visible += time - visibleSince;
+    visibleSince = end ? null : time;
+    measure();
+    touch();
+    track('engagement', { visible_ms: Math.round(visible), depth, max_scroll: maxScroll,
+      scroll: Math.max(0, Math.round(scrollY)), target: end ? 'hidden' : 'heartbeat' });
+  }
+  function resume() {
+    if (!document.hidden && visibleSince === null) visibleSince = performance.now();
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? snapshot(true) : resume());
+  window.addEventListener('pagehide', () => snapshot(true));
+  window.addEventListener('pageshow', resume);
+  setInterval(() => snapshot(false), 30000);
+
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a[href]');
+    if (!link || !/^https?:$/.test(link.protocol)) return;
+    const internal = link.hostname === location.hostname || sites.includes(link.hostname);
+    const name = link.closest('.search-result-container') ? 'search_result' :
+      link.closest('.post-toc') ? 'toc_click' :
+      link.hasAttribute('download') || /\.(pdf|zip|rar|7z|pptx?|docx?|xlsx?|csv|ipynb)$/i.test(link.pathname)
+        ? 'download_click' : internal ? 'internal_click' : 'outbound_click';
+    track(name, { target: internal ? link.pathname.slice(0, 1024) : link.hostname });
+  }, true);
+  document.addEventListener('change', event => {
+    if (event.target.matches('.search-input') && event.target.value.trim()) track('site_search');
   });
+  document.addEventListener('copy', event => {
+    if (article?.contains(event.target)) track('article_copy');
+  });
+  document.addEventListener('mline:accepted', () => track('comment_accepted'));
 
-  // 可选：定期发送心跳 (每10秒)，防止意外崩溃丢失数据
-  // setInterval(() => sendData('heartbeat'), 10000);
+  const failures = new Set();
+  function resourceError(url) {
+    if (!/^https?:\/\//.test(url)) return;
+    const asset = new URL(url);
+    const target = (asset.origin === location.origin ? asset.pathname : asset.hostname).slice(0, 1024);
+    if (failures.size >= 10 || failures.has(target)) return;
+    failures.add(target);
+    track('resource_error', { target });
+  }
+  window.addEventListener('error', event => {
+    if (event.target !== window) resourceError(event.target.src || event.target.href);
+    else if (!failures.has('script')) {
+      failures.add('script');
+      track('js_error');
+    }
+  }, true);
 
+  window.addEventListener('load', () => setTimeout(() => {
+    const nav = performance.getEntriesByType('navigation')[0];
+    if (!nav) return;
+    const resources = performance.getEntriesByType('resource').filter(r => !r.name.startsWith(location.origin + '/analytics/'));
+    for (const r of resources) if (r.responseStatus >= 400) resourceError(r.name);
+    track('performance', {
+      load_ms: Math.round(nav.loadEventEnd), ttfb_ms: Math.round(nav.responseStart),
+      resource_count: resources.length,
+      transfer_bytes: resources.reduce((sum, r) => sum + r.transferSize, nav.transferSize)
+    });
+  }, 0), { once: true });
 })();

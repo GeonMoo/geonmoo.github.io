@@ -3,9 +3,8 @@
   "name": "sheep",
   "model": "moc/lamb.moc",
   "textures": [
-    "moc/texture_00.png"
+    "moc/fleece.webp"
   ],
-  "pose": "lamb.pose.json",
   "hit_areas": [
     {
       "name": "body",
@@ -16,15 +15,15 @@
     "idle": [
       {
         "file": "mtn/idle.mtn",
-        "fade_in": 0,
-        "fade_out": 0
+        "fade_in": 180,
+        "fade_out": 180
       }
     ],
     "tap_body": [
       {
         "file": "mtn/walk.mtn",
-        "fade_in": 0,
-        "fade_out": 0
+        "fade_in": 140,
+        "fade_out": 180
       }
     ]
   }
