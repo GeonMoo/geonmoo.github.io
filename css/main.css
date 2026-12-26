@@ -1277,7 +1277,7 @@ pre code {
   vertical-align: middle;
 }
 .links-of-author a::before {
-  background: #bf69ff;
+  background: #668b28;
   display: inline-block;
   margin-right: 3px;
   transform: translateY(-2px);
@@ -2722,6 +2722,9 @@ header.header {
 .blog-lamb-stage {
   --lamb-size: clamp(76px, 13vw, 148px);
   order: -1;
+}
+.blog-avatar {
+  object-fit: cover;
 }
 .blog-lamb-stage {
   width: 100%;
