@@ -1277,7 +1277,7 @@ pre code {
   vertical-align: middle;
 }
 .links-of-author a::before {
-  background: #668b28;
+  background: #f0e;
   display: inline-block;
   margin-right: 3px;
   transform: translateY(-2px);
@@ -2723,9 +2723,6 @@ header.header {
   --lamb-size: clamp(76px, 13vw, 148px);
   order: -1;
 }
-.blog-avatar {
-  object-fit: cover;
-}
 .blog-lamb-stage {
   width: 100%;
   visibility: hidden;
@@ -2744,6 +2741,12 @@ header.header {
   aspect-ratio: 1;
   margin: 0 auto;
   border: 0;
+}
+.blog-avatar {
+  width: clamp(76px, 10vw, 105px);
+  aspect-ratio: 5/7;
+  object-fit: cover;
+  border-radius: 5px;
 }
 .rtl.post-title,
 .rtl.post-body,
