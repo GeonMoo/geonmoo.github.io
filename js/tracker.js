@@ -56,7 +56,7 @@
     }).catch(() => {});
   }
 
-  const config = document.currentScript?.dataset;
+  const endpoint = document.currentScript?.dataset?.features;
   const titleSource = 'blog-title-source';
   let sourceView;
   const analytics = window._analytics.Analytics({
@@ -72,32 +72,41 @@
   });
   const track = (name, fields = {}) => analytics.track(name, { view, fields });
   touch();
-  if (config?.titleKey && page.type === 'article' && path === config.titlePath) {
+  if (page.type === 'article') {
     try {
       const source = JSON.parse(localStorage.getItem(titleSource));
-      if (source) localStorage.removeItem(titleSource);
-      if (source?.key === config.titleKey && source.session === session && source.path === page.ref_path &&
+      if (source?.destination === path) localStorage.removeItem(titleSource);
+      if (source?.destination === path && source.session === session && source.path === page.ref_path &&
           ref?.origin === location.origin && now >= source.time && now - source.time < 60000 &&
           /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(source.view)) sourceView = source.view;
     } catch {}
   }
   analytics.page();
 
-  let titleExposed = false;
-  function experiments() {
-    if (!config || !window.growthbook || readSession()?.visitor !== visitor) return;
+  let exposedTitlePath;
+  async function experiments() {
+    if (!endpoint || !window.growthbook || readSession()?.visitor !== visitor) return;
+    const response = await fetch((pages ? 'https://mozheyang.top' : '') + endpoint, {
+      credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(2000)
+    });
+    if (!response.ok) return;
+    const { features } = await response.json();
     // Ignore query-string overrides and keep the existing anonymous visitor as the randomization unit.
-    const gb = new window.growthbook.GrowthBook({ attributes: { id: visitor }, url: location.origin + path });
-    function assign(key, variations) {
-      if (!/^[a-z][a-z0-9-]{0,62}$/.test(key || '')) return;
-      const result = gb.run({ key, variations, hashVersion: 2 });
-      if (result.inExperiment && result.hashUsed) return result.variationId;
+    const gb = new window.growthbook.GrowthBook({ features, attributes: { id: visitor }, url: location.origin + path });
+    function exposure(result, prefix) {
+      const key = result.experiment?.key;
+      const assignment = result.experimentResult;
+      if (result.source === 'experiment' && assignment?.inExperiment && assignment.hashUsed &&
+          key?.startsWith(prefix) && /^[a-z][a-z0-9-]{0,62}$/.test(key) && /^[0-3]$/.test(assignment.key)) {
+        return key + '.' + assignment.key;
+      }
     }
-    const expose = (key, variant) => track('experiment_view', { target: key + '.' + variant });
     const cat = document.querySelector('#live2d-cat');
     const sheep = document.querySelector('#live2d-sheep');
-    if (cat && sheep && config.live2d) {
-      const variant = assign(config.live2d, [0, 1, 2, 3]);
+    if (cat && sheep) {
+      const result = gb.evalFeature('blog-live2d');
+      const variant = result.value;
+      const target = exposure(result, 'live2d-');
       if (variant === 1 || variant === 3) cat.remove();
       if (variant === 2 || variant === 3) {
         sheep.replaceWith(document.querySelector('#live2d-avatar').content);
@@ -108,30 +117,36 @@
           });
         });
       }
-      if (variant !== undefined) {
+      if (target && [0, 1, 2, 3].includes(variant)) {
         const visible = () => {
           if (document.hidden) return;
           document.removeEventListener('visibilitychange', visible);
-          expose(config.live2d, variant);
+          track('experiment_view', { target });
         };
         document.addEventListener('visibilitychange', visible);
         visible();
       }
     }
 
-    if (!config.titleKey || !config.titleAlternate || !window.IntersectionObserver) return;
+    if (page.type === 'article') return;
+    const result = gb.evalFeature('blog-title');
+    const title = result.value;
+    if (!/^\/\d{4}\/\d\d\/\d\d\/[^?#]+\/$/.test(title?.path) ||
+        typeof title.text !== 'string' || title.text.length > 160) return;
     const links = Array.from(document.querySelectorAll('a.post-title-link'))
-      .filter(link => link.origin === location.origin && link.pathname === config.titlePath);
-    if (!links.length) return;
-    const variant = assign(config.titleKey, [0, 1]);
-    if (variant === undefined) return;
+      .filter(link => link.origin === location.origin && link.pathname === title.path);
+    if (title.text) {
+      for (const link of links) (link.querySelector('[itemprop="name"]') || link).textContent = title.text;
+    }
+    const target = exposure(result, 'title-');
+    if (!target || !links.length || !window.IntersectionObserver) return;
     const visible = new Set();
     function exposeTitle() {
-      if (titleExposed || document.hidden || !visible.size) return;
-      titleExposed = true;
+      if (exposedTitlePath || document.hidden || !visible.size) return;
+      exposedTitlePath = title.path;
       observer.disconnect();
       document.removeEventListener('visibilitychange', exposeTitle);
-      expose(config.titleKey, variant);
+      track('experiment_view', { target });
     }
     const observer = new window.IntersectionObserver(entries => {
       for (const entry of entries) {
@@ -141,12 +156,10 @@
       exposeTitle();
     }, { threshold: 0.5 });
     document.addEventListener('visibilitychange', exposeTitle);
-    for (const link of links) {
-      if (variant === 1) (link.querySelector('[itemprop="name"]') || link).textContent = config.titleAlternate;
-      observer.observe(link);
-    }
+    for (const link of links) observer.observe(link);
   }
-  try { experiments(); } catch { /* Keep ordinary analytics running if the experiment SDK fails. */ }
+  // The sidebar awaits this bounded request. A failed or disabled flag keeps the original page.
+  window.blogExperiments = experiments().catch(() => {});
 
   let visibleSince = document.hidden ? null : performance.now();
   let visible = 0;
@@ -199,10 +212,9 @@
       link.hasAttribute('download') || /\.(pdf|zip|rar|7z|pptx?|docx?|xlsx?|csv|ipynb)$/i.test(link.pathname)
         ? 'download_click' : internal ? 'internal_click' : 'outbound_click';
     track(name, { target: internal ? link.pathname.slice(0, 1024) : link.hostname });
-    if (titleExposed && name === 'internal_click' && link.origin === location.origin &&
-        link.pathname === config.titlePath) {
+    if (name === 'internal_click' && link.origin === location.origin && link.pathname === exposedTitlePath) {
       try {
-        localStorage.setItem(titleSource, JSON.stringify({ key: config.titleKey, session, view, path, time: Date.now() }));
+        localStorage.setItem(titleSource, JSON.stringify({ destination: exposedTitlePath, session, view, path, time: Date.now() }));
       } catch {}
     }
   }, true);
