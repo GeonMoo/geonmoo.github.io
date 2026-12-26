@@ -86,8 +86,14 @@ if (!is_array($d)) finish(400);
 $name = field($d, 'name', 24);
 if (!in_array($name, ['page_view', 'engagement', 'performance', 'resource_error', 'js_error',
     'internal_click', 'outbound_click', 'toc_click', 'download_click', 'site_search', 'search_result',
-    'article_copy', 'comment_accepted'], true)) finish(400);
+    'article_copy', 'comment_accepted', 'experiment_view', 'mascot_click'], true)) finish(400);
 $uuid = '/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/D';
+$target = match ($name) {
+    'experiment_view' => field($d, 'target', 65, '/^[a-z][a-z0-9-]{0,62}\.[0-3]$/D'),
+    'mascot_click' => field($d, 'target', 5, '/^(cat|sheep)$/D'),
+    'page_view' => field($d, 'target', 36) === '' ? '' : field($d, 'target', 36, $uuid),
+    default => field($d, 'target', 1024, '~^(?:/(?!/)[^?#]*|[a-z0-9.-]*)$~iD')
+};
 $path = '~^/(?!/)[^?#]*$~D';
 $domain = '/^[a-z0-9.-]*$/iD';
 $ua = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 512);
@@ -113,7 +119,7 @@ $values = [
     preg_match('/Mobile|iPhone|Android/i', $ua) ? 'mobile' : 'desktop', $browser, $os,
     (int)preg_match('/bot|spider|crawler|headless|slurp/i', $ua),
     field($d, 'language', 35, '/^[a-z0-9-]*$/iD'), metric($d, 'width', 65535), metric($d, 'height', 65535),
-    bin2hex(field($d, 'target', 1024, '~^(?:/(?!/)[^?#]*|[a-z0-9.-]*)$~iD')),
+    bin2hex($target),
     metric($d, 'visible_ms'), metric($d, 'depth', 100), metric($d, 'max_scroll'), metric($d, 'scroll'),
     metric($d, 'load_ms'), metric($d, 'ttfb_ms'), metric($d, 'resource_count'), metric($d, 'transfer_bytes', PHP_INT_MAX)
 ];

@@ -56,11 +56,14 @@
     }).catch(() => {});
   }
 
+  const config = document.currentScript?.dataset;
+  const titleSource = 'blog-title-source';
+  let sourceView;
   const analytics = window._analytics.Analytics({
     app: 'blog', storage: false,
     plugins: [{
       name: 'first-party',
-      page: () => deliver('page_view', {}),
+      page: () => deliver('page_view', sourceView ? { target: sourceView } : {}),
       track: ({ payload }) => {
         // The SDK can also emit events from an_event / an_prop_* URL parameters.
         if (payload.properties?.view === view) deliver(payload.event, payload.properties.fields);
@@ -69,7 +72,81 @@
   });
   const track = (name, fields = {}) => analytics.track(name, { view, fields });
   touch();
+  if (config?.titleKey && page.type === 'article' && path === config.titlePath) {
+    try {
+      const source = JSON.parse(localStorage.getItem(titleSource));
+      if (source) localStorage.removeItem(titleSource);
+      if (source?.key === config.titleKey && source.session === session && source.path === page.ref_path &&
+          ref?.origin === location.origin && now >= source.time && now - source.time < 60000 &&
+          /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(source.view)) sourceView = source.view;
+    } catch {}
+  }
   analytics.page();
+
+  let titleExposed = false;
+  function experiments() {
+    if (!config || !window.growthbook || readSession()?.visitor !== visitor) return;
+    // Ignore query-string overrides and keep the existing anonymous visitor as the randomization unit.
+    const gb = new window.growthbook.GrowthBook({ attributes: { id: visitor }, url: location.origin + path });
+    function assign(key, variations) {
+      if (!/^[a-z][a-z0-9-]{0,62}$/.test(key || '')) return;
+      const result = gb.run({ key, variations, hashVersion: 2 });
+      if (result.inExperiment && result.hashUsed) return result.variationId;
+    }
+    const expose = (key, variant) => track('experiment_view', { target: key + '.' + variant });
+    const cat = document.querySelector('#live2d-cat');
+    const sheep = document.querySelector('#live2d-sheep');
+    if (cat && sheep && config.live2d) {
+      const variant = assign(config.live2d, [0, 1, 2, 3]);
+      if (variant === 1 || variant === 3) cat.remove();
+      if (variant === 2 || variant === 3) {
+        sheep.replaceWith(document.querySelector('#live2d-avatar').content);
+      } else {
+        sheep.content.querySelector('iframe').addEventListener('load', event => {
+          event.target.contentDocument?.addEventListener('click', click => {
+            if (click.isTrusted) track('mascot_click', { target: 'sheep' });
+          });
+        });
+      }
+      if (variant !== undefined) {
+        const visible = () => {
+          if (document.hidden) return;
+          document.removeEventListener('visibilitychange', visible);
+          expose(config.live2d, variant);
+        };
+        document.addEventListener('visibilitychange', visible);
+        visible();
+      }
+    }
+
+    if (!config.titleKey || !config.titleAlternate || !window.IntersectionObserver) return;
+    const links = Array.from(document.querySelectorAll('a.post-title-link'))
+      .filter(link => link.origin === location.origin && link.pathname === config.titlePath);
+    if (!links.length) return;
+    const variant = assign(config.titleKey, [0, 1]);
+    if (variant === undefined) return;
+    const visible = new Set();
+    function exposeTitle() {
+      if (titleExposed || document.hidden || !visible.size) return;
+      titleExposed = true;
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', exposeTitle);
+      expose(config.titleKey, variant);
+    }
+    const observer = new window.IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.intersectionRatio >= 0.5) visible.add(entry.target);
+        else visible.delete(entry.target);
+      }
+      exposeTitle();
+    }, { threshold: 0.5 });
+    document.addEventListener('visibilitychange', exposeTitle);
+    for (const link of links) {
+      if (variant === 1) (link.querySelector('[itemprop="name"]') || link).textContent = config.titleAlternate;
+      observer.observe(link);
+    }
+  }
+  try { experiments(); } catch { /* Keep ordinary analytics running if the experiment SDK fails. */ }
 
   let visibleSince = document.hidden ? null : performance.now();
   let visible = 0;
@@ -110,6 +187,11 @@
   document.addEventListener('click', event => {
     if (!event.isTrusted) return;
     const link = event.target.closest('a[href]');
+    if (!link && event.detail) {
+      const rect = document.querySelector('#live2dcanvas')?.getBoundingClientRect();
+      if (rect && event.clientX >= rect.left && event.clientX < rect.right &&
+          event.clientY >= rect.top && event.clientY < rect.bottom) track('mascot_click', { target: 'cat' });
+    }
     if (!link || !/^https?:$/.test(link.protocol)) return;
     const internal = link.hostname === location.hostname || sites.includes(link.hostname);
     const name = link.closest('.search-result-container') ? 'search_result' :
@@ -117,6 +199,12 @@
       link.hasAttribute('download') || /\.(pdf|zip|rar|7z|pptx?|docx?|xlsx?|csv|ipynb)$/i.test(link.pathname)
         ? 'download_click' : internal ? 'internal_click' : 'outbound_click';
     track(name, { target: internal ? link.pathname.slice(0, 1024) : link.hostname });
+    if (titleExposed && name === 'internal_click' && link.origin === location.origin &&
+        link.pathname === config.titlePath) {
+      try {
+        localStorage.setItem(titleSource, JSON.stringify({ key: config.titleKey, session, view, path, time: Date.now() }));
+      } catch {}
+    }
   }, true);
   document.addEventListener('change', event => {
     if (event.target.matches('.search-input') && event.target.value.trim()) track('site_search');

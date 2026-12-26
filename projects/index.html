@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon.ico">
   <link rel="mask-icon" href="/favicon.ico" color="#222">
 
-<link rel="stylesheet" href="/css/main.css?v=b179b5c1a101">
+<link rel="stylesheet" href="/css/main.css?v=f6d76d5fd0aa">
 
 
 
@@ -211,10 +211,16 @@
       </span>
   </div>
 
-  <div class="blog-lamb-stage" style="--lamb-grass: url('/mascot/grass.webp')">
-    <iframe class="blog-lamb" src="/mascot/lamb.html?v=3" title="侧栏小羊" loading="lazy"></iframe>
-  </div>
 
+  <template id="live2d-sheep">
+    <div class="blog-lamb-stage" style="--lamb-grass: url('/mascot/grass.webp')">
+      <iframe class="blog-lamb" src="/mascot/lamb.html?v=3" title="侧栏小羊" loading="lazy"></iframe>
+    </div>
+  </template>
+
+<template id="live2d-avatar">
+  <img class="blog-lamb blog-avatar" src="/favicon.ico" alt="Geon Mo">
+</template>
 
         </div>
       </div>
@@ -397,9 +403,30 @@ Powered by <a target="_blank" rel="noopener" href="https://www.selenium.dev/">Se
 <script class="next-config" data-name="mline" type="application/json">{"enable":true,"auto_start":false,"name":"GeonTalk","api_base":"/mline/api.php","local_api_base":"/mline/api.php","max_comment_length":2000,"placeholder_nick":"昵称","placeholder_mail":"邮箱","placeholder_link":"网站","placeholder_comment":"写下你的评论","submit_text":"提交评论","submitting_text":"提交中...","path":"projects/index.html","title":"Projects | 项目","url":"https://www.mozheyang.top/projects/index.html"}</script>
 <script src="/js/mline.js?v=4e6c57587beb" defer></script>
 <script defer src="/js/analytics-0.8.19.min.js"></script>
-<script defer src="/js/tracker.js?v=95b4ec1ed304"></script>
 
-  <script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"tagMode":true,"mascots":"both","model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"left","width":150,"height":300},"mobile":{"show":true},"log":false,"pluginJsPath":"lib/","pluginModelPath":"assets/","pluginRootPath":"live2dw/"});</script>
+  <script defer src="/js/growthbook-2.2.0.min.js"></script>
+
+<script defer src="/js/tracker.js?v=b42469eb8aee"
+  data-live2d="live2d-v1"
+  data-title-key="title-builder-v1"
+  data-title-path="/2026/03/15/FutureCareer20260315/"
+  data-title-alternate="AI 会写代码了，程序员还需要学什么？"></script>
+
+  <template id="live2d-cat"><script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"tagMode":true,"mascots":"both","model":{"jsonPath":"/live2dw/assets/hijiki.model.json"},"display":{"position":"left","width":150,"height":300},"mobile":{"show":true},"log":false,"pluginJsPath":"lib/","pluginModelPath":"assets/","pluginRootPath":"live2dw/"});</script></template>
+
+
+  <script>
+    // Mount only the remaining mascots. Keep the configured defaults if tracking is unavailable.
+    document.addEventListener('DOMContentLoaded', () => {
+      const sheep = document.getElementById('live2d-sheep');
+      if (sheep) sheep.replaceWith(sheep.content);
+      const cat = document.getElementById('live2d-cat');
+      if (!cat) return;
+      const [library, init] = document.importNode(cat.content, true).querySelectorAll('script');
+      library.onload = () => library.after(init);
+      cat.replaceWith(library);
+    });
+  </script>
 
 
 </body>
