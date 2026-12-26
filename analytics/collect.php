@@ -132,8 +132,21 @@ try {
          viewport_height,target,visible_ms,depth_pct,max_scroll_px,scroll_px,load_ms,ttfb_ms,resource_count,transfer_bytes)
         VALUES (UTC_TIMESTAMP(),?,?,?,?,?,?,UNHEX(?),?,UNHEX(?),UNHEX(?),?,UNHEX(?),UNHEX(?),UNHEX(?),UNHEX(?),
                 ?,?,?,?,?,?,?,UNHEX(?),?,?,?,?,?,?,?,?)';
-    database()->prepare($sql)->execute($values);
+    $db = database();
+    $db->prepare($sql)->execute($values);
 } catch (Throwable $error) {
     if (!($error instanceof PDOException && ($error->errorInfo[1] ?? null) === 1062)) finish(503);
+    finish(204);
+}
+if ($name === 'page_view') {
+    try {
+        require __DIR__ . '/network.php';
+        recordNetwork($db, $host, $values[1]);
+    } catch (Throwable $error) {
+        // Network enrichment must never block a validated event or log the address.
+        if (!($error instanceof PDOException && ($error->errorInfo[1] ?? null) === 1062)) {
+            error_log('Analytics network enrichment unavailable');
+        }
+    }
 }
 finish(204);
