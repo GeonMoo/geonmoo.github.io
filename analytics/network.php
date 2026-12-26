@@ -79,6 +79,16 @@ function networkTags(string $host, string $ip, string $key): array
             substr(hash_hmac('sha256', "$host/net/" . $subnet, $key), 0, 32)];
 }
 
+function sealAddress(string $publicKey, string $host, string $view, string $ip): string
+{
+    $message = $host . "\0" . $view . "\0" . $ip;
+    if (!openssl_public_encrypt($message, $sealed, $publicKey, OPENSSL_PKCS1_OAEP_PADDING)
+        || strlen($sealed) !== 384) {
+        throw new RuntimeException('IP encryption failed');
+    }
+    return $sealed;
+}
+
 function recordNetwork(PDO $db, string $host, string $view): void
 {
     $db->exec('DELETE FROM blog_network WHERE received_at < UTC_TIMESTAMP() - INTERVAL 30 DAY LIMIT 250');
@@ -88,8 +98,19 @@ function recordNetwork(PDO $db, string $host, string $view): void
     $week = gmdate('o-W');
     [$address, $subnet] = networkTags($host, $ip, networkKey($dir, $week));
     [$asn, $country, $region, $city] = locate($dir, $ip);
-    $db->prepare('INSERT INTO blog_network
-        (site_host,view_id,received_at,key_week,ip_tag,subnet_tag,asn,country,region,city)
-        VALUES (?,?,UTC_TIMESTAMP(),?,UNHEX(?),UNHEX(?),?,?,UNHEX(?),UNHEX(?))')
-        ->execute([$host, $view, $week, $address, $subnet, $asn, $country, bin2hex($region), bin2hex($city)]);
+    $columns = 'site_host,view_id,received_at,key_week,ip_tag,subnet_tag,asn,country,region,city';
+    $values = '?,?,UTC_TIMESTAMP(),?,UNHEX(?),UNHEX(?),?,?,UNHEX(?),UNHEX(?)';
+    $params = [$host, $view, $week, $address, $subnet, $asn, $country, bin2hex($region), bin2hex($city)];
+    $keyFile = "$dir/ip-public.pem";
+    if (is_file($keyFile)) {
+        try {
+            $sealed = sealAddress(file_get_contents($keyFile), $host, $view, $ip);
+            $columns .= ',ip_sealed';
+            $values .= ',UNHEX(?)';
+            $params[] = bin2hex($sealed);
+        } catch (Throwable $error) {
+            error_log('Analytics IP encryption unavailable');
+        }
+    }
+    $db->prepare("INSERT INTO blog_network ($columns) VALUES ($values)")->execute($params);
 }
